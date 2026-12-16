@@ -4,7 +4,7 @@
 
 A Next.js application that renders the country's real fire-danger grid as a single thematic map plate — every one of 7,537 grid cells individually colored, hoverable, and clickable — followed by a scrolling report on today's highest readings, national overview, and official emergency information.
 
-**Live:** [forestfirepredictor.com](https://forestfirepredictor.com) · **API:** [forest-fire-predictor-api.onrender.com](https://forest-fire-predictor-api.onrender.com)
+**Live:** [forestfirepredictor](https://fire-risk-predictor.vercel.app/) · **API:** [forest-fire-predictor-api.onrender.com](https://forest-fire-predictor-api.onrender.com)
 
 ---
 
