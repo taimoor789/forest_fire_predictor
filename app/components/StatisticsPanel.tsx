@@ -13,19 +13,6 @@ interface StatisticsPanelProps {
   shouldShowSkeleton: boolean;
 }
 
-/**
- * The tier key, the day's distribution, and the tier filter, in one place —
- * clicking a swatch isolates that tier on the map. Tiers are never
- * hardcoded here; they come from the registry (app/lib/fwi/tiers.ts), which
- * is itself seeded from /api/danger-classes.
- *
- * Collapsed by default to a single compact swatch row: the full panel sits
- * over the map, and a full breakdown was covering a good stretch of western
- * Canada. Expand for counts, ranges, and the per-tier distribution bars.
- *
- * Content only — no outer frame. It's meant to be embedded directly under
- * the title block inside one consolidated panel, not to stand alone.
- */
 const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ data, tiers, excludedTierIds, onToggleTier, shouldShowSkeleton }) => {
   const [expanded, setExpanded] = useState(false);
   const buckets = useMemo(() => bucketByTier(data, (d) => d.riskProbability, tiers), [data, tiers]);

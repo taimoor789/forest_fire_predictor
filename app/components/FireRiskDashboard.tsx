@@ -18,17 +18,6 @@ const LOCATION_TIMESTAMP_KEY = 'userLocationTimestamp';
 
 type UserLocation = { lat: number; lon: number; city?: string };
 
-/**
- * A grid cell's `location` field is an internal id ("Grid_1832"), not a real
- * place name; station aggregates (Stations view) carry a real one already,
- * distinguished by the "station_" id prefix createStationAggregates uses.
- *
- * City and province are always read from the SAME record (the station
- * aggregate's own fields, or one resolved nearestStation's own fields) and
- * never mixed with the cell's own `province` field — a cell near the BC/AB
- * border can have Kelowna (BC) as its nearest named station, and pairing
- * that city with the cell's own province produced a nonsensical "Kelowna, AB".
- */
 function displayLocationFor(cell: FireRiskData): { city: string; province: string } {
   if (cell.id.startsWith('station_')) return { city: cell.location, province: cell.province };
   const station = nearestStation(cell.lat, cell.lon);
@@ -39,12 +28,6 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-// ---------------------------------------------------------------------------
-// Small presentational pieces, styled to the plate world: flat paper
-// surfaces, hairline borders, no shadows. The six tier colors classify data;
-// --accent is the one signature color for the UI's own brand and
-// interactivity (buttons, links, active states) — see globals.css.
-// ---------------------------------------------------------------------------
 
 const StatusDot: React.FC<{ status: 'loading' | 'error' | 'ok' }> = ({ status }) => (
   <span
@@ -99,8 +82,6 @@ const Panel: React.FC<{ children: React.ReactNode; className?: string }> = ({ ch
   </div>
 );
 
-/** A section heading with the one recurring brand motif: a small accent tick
- * beside the type, never a text label riding above it. */
 const SectionHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <h2 className="flex items-center gap-3 font-display text-2xl font-bold uppercase tracking-[0.02em]" style={{ color: 'var(--ink)' }}>
     <span aria-hidden="true" className="h-6 w-1.5 flex-shrink-0" style={{ background: 'var(--accent)' }} />
@@ -108,7 +89,6 @@ const SectionHeading: React.FC<{ children: React.ReactNode }> = ({ children }) =
   </h2>
 );
 
-/** Counts up from 0 once the element scrolls into view; snaps instantly under reduced motion. */
 const CountUp: React.FC<{ value: number; decimals?: number; suffix?: string }> = ({ value, decimals = 0, suffix = '' }) => {
   const { ref, inView } = useInView<HTMLSpanElement>();
   const [display, setDisplay] = useState(0);
@@ -140,7 +120,6 @@ const CountUp: React.FC<{ value: number; decimals?: number; suffix?: string }> =
   );
 };
 
-/** Reveals its children once they scroll into view (see globals.css [data-reveal]). */
 const Reveal: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => {
   const { ref, inView } = useInView<HTMLDivElement>();
   return (
@@ -174,7 +153,6 @@ const CellRow: React.FC<{ cell: FireRiskData; onSelect: () => void; tiers: Retur
   );
 };
 
-// ---------------------------------------------------------------------------
 
 const FireRiskDashboard: React.FC = () => {
   const { data, loading, error, lastUpdated, isStaleCache } = useFireRiskData();
@@ -211,9 +189,6 @@ const FireRiskDashboard: React.FC = () => {
     });
   }, []);
 
-  // Clicking a cell on the map both selects it and carries the visitor down
-  // to its full reading — the one signature interaction tying the map to the
-  // scroll experience, rather than a floating panel nobody notices updated.
   const handleCellSelect = useCallback((cell: FireRiskData | null) => {
     setSelectedCell(cell);
     if (cell) {
@@ -232,8 +207,6 @@ const FireRiskDashboard: React.FC = () => {
 
   const highestCells = useMemo(() => [...data].sort((a, b) => b.riskProbability - a.riskProbability).slice(0, 5), [data]);
 
-  // A single-row read of today's national distribution for the title block —
-  // the legend below carries the same breakdown per-tier with counts.
   const distributionSegments = useMemo(() => {
     if (data.length === 0) return [];
     const buckets = bucketByTier(data, (d) => d.riskProbability, tiers);
@@ -255,7 +228,6 @@ const FireRiskDashboard: React.FC = () => {
   const lowDangerPct = data.length > 0 ? (data.filter((d) => d.riskLevel < 4).length / data.length) * 100 : 0;
   const highDangerPct = data.length > 0 ? (data.filter((d) => d.riskLevel >= 8).length / data.length) * 100 : 0;
 
-  // --- Geolocation: cached (7-day TTL) -> browser geolocation -> reverse geocode. ---
   useEffect(() => {
     const loadCached = () => {
       try {
@@ -306,7 +278,6 @@ const FireRiskDashboard: React.FC = () => {
     );
   }, []);
 
-  // --- "Data updated" toast on refresh. ---
   useEffect(() => {
     if (!lastUpdated || loading) return;
     if (prevLastUpdatedRef.current && prevLastUpdatedRef.current !== lastUpdated) {
@@ -317,10 +288,6 @@ const FireRiskDashboard: React.FC = () => {
     prevLastUpdatedRef.current = lastUpdated;
   }, [lastUpdated, loading]);
 
-  // "Updated 9:12 a.m." with no date is ambiguous once it's read past midnight
-  // and into the next day, before the day's real update has landed — it looks
-  // like this morning's update when it's actually yesterday's. Name the day
-  // explicitly whenever it isn't today.
   const updateTimeDisplay = useMemo(() => {
     if (!lastUpdated) return '';
     const d = new Date(lastUpdated);
@@ -362,19 +329,7 @@ const FireRiskDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* ===================== HERO: the map, full viewport =====================
-          Desktop/tablet (md+): one fixed h-dvh viewport, map full-bleed behind
-          an overlay panel. Mobile: there is no height this content and a full
-          hero map could both fit in, so the panel flows in normal document
-          order above a shorter map instead of overlaying it — verified against
-          a 375x667 viewport, where the overlay approach clipped the panel's
-          own footnote text under a fixed hero height. */}
       <section className="relative w-full md:h-dvh md:overflow-hidden">
-        {/* md:z-0 (not just relative) is load-bearing at md+: without an
-            explicit z-index there, .leaflet-container never becomes its own
-            stacking context, and Leaflet's internal panes (z-index up to 700)
-            paint above the md:z-10 overlay below regardless of DOM order. On
-            mobile the map sits in normal flow, so no stacking fix is needed. */}
         <div className="relative h-[56vh] w-full md:absolute md:inset-0 md:z-0 md:h-full">
           <MapComponent
             data={data}
@@ -388,9 +343,6 @@ const FireRiskDashboard: React.FC = () => {
           />
         </div>
 
-        {/* The one consolidated panel — title, status, toggle, and the tier
-            legend/filter together, with real room to breathe. Floats over the
-            map at md+; flows below it on mobile. */}
         <div className="w-full p-4 md:pointer-events-none md:absolute md:inset-0 md:z-10">
           <div className="pointer-events-auto w-full md:w-[380px]" style={{ background: 'var(--paper-raised)', border: '1px solid var(--hairline)' }}>
             <div className="px-5 pt-4">
@@ -433,9 +385,6 @@ const FireRiskDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Scroll cue: the hero's own invitation to keep going. Desktop/tablet
-            only — on mobile the panel already flows straight into the next
-            section, so the cue would just be redundant chrome. */}
         <button
           type="button"
           onClick={scrollToReadings}
@@ -447,7 +396,6 @@ const FireRiskDashboard: React.FC = () => {
         </button>
       </section>
 
-      {/* ===================== READINGS ===================== */}
       <section ref={readingsRef} className="w-full" style={{ borderTop: '1px solid var(--hairline)' }}>
         <Reveal className="mx-auto w-full max-w-4xl px-6 py-16 md:py-24">
           {selectedCell ? (
@@ -458,7 +406,6 @@ const FireRiskDashboard: React.FC = () => {
         </Reveal>
       </section>
 
-      {/* ===================== NATIONAL OVERVIEW ===================== */}
       <section className="w-full" style={{ borderTop: '1px solid var(--hairline)', background: 'var(--paper-raised)' }}>
         <Reveal className="mx-auto w-full max-w-4xl px-6 py-16 md:py-24">
           <SectionHeading>National Overview</SectionHeading>
@@ -482,7 +429,6 @@ const FireRiskDashboard: React.FC = () => {
         </Reveal>
       </section>
 
-      {/* ===================== EMERGENCY & ABOUT ===================== */}
       <section className="w-full" style={{ borderTop: '1px solid var(--hairline)' }}>
         <Reveal className="mx-auto w-full max-w-4xl px-6 py-16 md:py-24">
           <div className="flex items-center gap-3 px-4 py-3" style={{ border: '2px solid var(--ink)' }}>
@@ -615,8 +561,6 @@ const SelectedCellDetail: React.FC<{ cell: FireRiskData; tiers: ReturnType<typeo
       </div>
 
       <div className="mt-10 grid grid-cols-1 gap-10 md:grid-cols-2">
-        {/* Conditions leads and reads larger — what a visitor actually feels
-            outside — while the FWI components are reference detail below. */}
         {wf && (
           <div>
             <h3 className="font-display text-[13px] font-semibold tracking-[0.06em] uppercase" style={{ color: 'var(--ink)' }}>

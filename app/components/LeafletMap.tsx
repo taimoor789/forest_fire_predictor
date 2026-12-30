@@ -8,16 +8,10 @@ import { CANADIAN_STATIONS } from '../lib/constants/stations';
 import { calculateDistance } from '../lib/utils/geo';
 import { logger } from '../lib/utils/logger';
 
-// Must match app/globals.css's --ink / --graticule; Leaflet's vector
-// renderer paints to canvas and cannot read CSS custom properties.
 const PLATE_INK = '#15170f';
 const PLATE_GRATICULE_STROKE = 'rgba(21, 23, 15, 0.18)';
 const PLATE_PAPER = '#fafaf6';
 
-/** The live grid is a perfectly regular 0.5° lattice (verified against the
- * production payload: 7,537 of 14,596 possible 0.5°-step cells over Canada
- * are populated). That regularity is what makes hit-testing exact and O(1):
- * round the query point to the nearest half-degree and look it up. */
 const GRID_STEP = 0.5;
 const HALF_STEP = GRID_STEP / 2;
 
@@ -49,7 +43,6 @@ interface LeafletMapProps {
   tiers: FwiTier[];
   height?: string;
   mode: MapViewMode;
-  /** null means "show every tier"; otherwise only these tier ids render at full strength. */
   activeTierIds: Set<string> | null;
   /** Controlled: which cell (by id) should show the selected-cell outline. */
   selectedCellId?: string | null;
@@ -90,8 +83,6 @@ function createStationAggregates(data: FireRiskData[]): FireRiskData[] {
       location: station.name,
       province: station.province,
       riskLevel: Math.round(avg((c) => c.riskLevel, 0) * 10) / 10,
-      // riskProbability is tiny (typically < 0.02) -- rounding at 1 decimal
-      // place like riskLevel above would flatten every station to 0.0.
       riskProbability: Math.round(avg((c) => c.riskProbability, 0) * 1e6) / 1e6,
       temperature: Math.round(avg((c) => c.temperature, 15) * 10) / 10,
       humidity: Math.round(avg((c) => c.humidity, 60) * 10) / 10,
@@ -128,11 +119,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const [ready, setReady] = useState(false);
 
-  // The tooltip div only exists in the DOM while tooltipVisible is true, so
-  // tooltipElRef isn't attached yet on the mousemove that first shows it —
-  // without this, its first paint defaults to the top-left corner until the
-  // next pixel of mouse movement corrects it. Apply the last known point as
-  // soon as the node mounts.
   useLayoutEffect(() => {
     if (tooltipVisible && tooltipElRef.current) {
       tooltipElRef.current.style.transform = `translate(${lastPointRef.current.x + 14}px, ${lastPointRef.current.y + 14}px)`;
@@ -154,7 +140,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     [activeTierIds]
   );
 
-  // --- Map + base layers, created once. ---------------------------------
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
@@ -167,12 +152,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
       maxZoom: 12,
       maxBounds: canadaBounds,
       maxBoundsViscosity: 1.0,
-      // The map is the hero, full viewport, on a page the visitor scrolls
-      // through — a plain wheel gesture has to scroll the page, not zoom the
-      // map, or scrolling past the hero becomes impossible whenever the
-      // cursor happens to sit over the map (i.e. almost always). Zoom is
-      // still reachable via the small control below, double-click, a
-      // keyboard-focused map, or touch pinch.
       scrollWheelZoom: false,
       zoomControl: false,
       attributionControl: true,
@@ -180,15 +159,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
 
     L.control.zoom({ position: 'topright' }).addTo(map);
 
-    // Substituted for the direction contract's originally-named CARTO
-    // Positron pair: basemaps.cartocdn.com now requires an API key we don't
-    // have (verified live — every tile renders an "API KEY REQUIRED"
-    // watermark without one). Esri's Community Basemaps are the free,
-    // no-key equivalent register — see the surface brief's FIRST VIEWPORT
-    // line. World_Light_Gray_Base carries the muted terrain plus sparse
-    // country/water names; the Reference layer (finer place names,
-    // boundaries) sits in its own pane above the thematic field so labels
-    // read over the color, not under it.
     const esriAttribution =
       'Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, and the GIS community';
 
@@ -219,7 +189,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // --- Hover + click hit-testing (O(1) via the regular grid lookup). -----
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -261,9 +230,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
       highlightRectRef.current?.setStyle({ opacity: 0 });
     };
 
-    // Selection is controlled from outside (selectedCellId prop) so a clear
-    // button in the readout panel can reset the map's outline too; a click
-    // here only reports the choice upward.
     const handleClick = (e: L.LeafletMouseEvent) => {
       if (mode !== 'grid') return;
       const key = cellKey(e.latlng.lat, e.latlng.lng);
@@ -282,7 +248,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     };
   }, [ready, mode, onCellSelect]);
 
-  // --- The thematic field: every grid cell, rebuilt when data changes. ---
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -323,7 +288,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     group.addTo(map);
     fieldGroupRef.current = group;
 
-    // Highlight (hover) and selected-cell outline rectangles, redrawn above the field.
     const highlight = L.rectangle([[0, 0], [0, 0]], {
       fill: false,
       stroke: true,
@@ -353,9 +317,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
           rect.setStyle({ fillOpacity: targetOpacityFor(entry.tierId) });
         });
       } else {
-        // Staged emergence: a north-to-south sweep, banded and staggered, so
-        // the initial load resolves like a print developing rather than a
-        // spinner snapping to a finished field.
         const entries = [...cellsRef.current.values()];
         const sorted = [...entries].sort((a, b) => b.cell.lat - a.cell.lat);
         const BANDS = 28;
@@ -397,7 +358,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, data]);
 
-  // --- Selected-cell outline: controlled by selectedCellId. --------------
   useEffect(() => {
     const selected = selectedRectRef.current;
     if (!selected) return;
@@ -419,7 +379,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     }
   }, [selectedCellId, data]);
 
-  // --- Tier filter: animate opacity of already-built cells, no rebuild. --
   useEffect(() => {
     if (!ready || cellsRef.current.size === 0 || !hasEverPopulatedRef.current) return;
     cancelAnimation();
@@ -454,7 +413,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTierIds]);
 
-  // --- Stations view: aggregated markers, shown instead of the field. ----
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -467,8 +425,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     const aggregates = createStationAggregates(data);
     const markers = aggregates.map((station) => {
       const tier = tierForFwi(station.riskProbability, tiersRef.current);
-      // Same tier filter as the grid field (targetOpacityFor), so isolating a
-      // class from the legend dims non-matching stations too, not just cells.
       const isActive = activeTierIds === null || activeTierIds.has(tier.id);
       const marker = L.circleMarker([station.lat, station.lon], {
         radius: 9,
@@ -506,7 +462,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     };
   }, [ready, mode, data, onCellSelect, activeTierIds]);
 
-  // --- Only one of {field, stations} is ever shown at a time. ------------
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -524,7 +479,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
     });
   }, [ready, mode, data]);
 
-  // --- User location: an achromatic pulsing marker, not a colored radar. -
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -540,11 +494,6 @@ const LeafletMap: React.FC<LeafletMapProps> = ({
       iconAnchor: [8, 8],
     });
 
-    // interactive: false is load-bearing, not cosmetic: this marker's pulsing
-    // ring visually (and, without this, clickably) overlaps whatever cell or
-    // station sits under the visitor's real location — Calgary's station dot
-    // was unclickable for anyone located near it. The "Near You" reading
-    // already carries this same info in the Readings section below.
     const marker = L.marker([userLocation.lat, userLocation.lon], { icon, zIndexOffset: 500, interactive: false });
     marker.addTo(map);
     userMarkerRef.current = marker;

@@ -1,24 +1,3 @@
-/**
- * The active fire-danger tier registry.
- *
- * This is the single place the tiers are defined. Every other part of the
- * app — the map field, the legend, the distribution summary, the tier
- * filter — reads from here rather than hardcoding the classification. If
- * the tier system ever changes (a boundary moves, a tier is renamed, the
- * count changes), that is a data change in this file (or, live, in the
- * API's own /api/danger-classes), never a UI rewrite.
- *
- * Tiers are classified against riskProbability (the ML model's calibrated
- * probability, 0-1) since the 2026-09-28 promotion decision — see
- * docs/PREREGISTRATION.md in the backend repo. Despite the field names
- * below (min/max, "Fwi" in helper names), tiers are no longer bucketed by
- * the raw FWI number; tierForFwi/bucketByTier are generic over whatever
- * numeric value a caller passes in.
- *
- * FALLBACK_TIERS mirrors what GET /api/danger-classes returns today and is
- * used until that endpoint has been reached at least once, and afterwards
- * only if it becomes unreachable.
- */
 import { useEffect, useState } from 'react';
 
 export interface FwiTier {
@@ -33,8 +12,6 @@ export interface FwiTier {
   description: string;
 }
 
-// Mirrors model_components/tiers.json (backend repo) as of the 2026-09-28
-// promotion. Bounds are calibrated probabilities, not FWI values.
 export const FALLBACK_TIERS: FwiTier[] = [
   { id: 'very-low', name: 'Very Low', min: 0, max: 0.0000742, color: '#4CAF50', description: 'Current conditions and fire history indicate a very low chance of a fire starting nearby' },
   { id: 'low', name: 'Low', min: 0.0000742, max: 0.0008383, color: '#8BC34A', description: 'Current conditions and fire history indicate a low chance of a fire starting nearby' },
@@ -65,7 +42,6 @@ interface RawDangerClass {
   description: string;
 }
 
-/** Fetches the live tier definitions; falls back to FALLBACK_TIERS on any failure. */
 export async function fetchTiers(apiBaseUrl: string): Promise<FwiTier[]> {
   try {
     const res = await fetch(`${apiBaseUrl}/api/danger-classes`, { cache: 'no-store' });
@@ -95,7 +71,6 @@ export async function fetchTiers(apiBaseUrl: string): Promise<FwiTier[]> {
   }
 }
 
-/** React hook: starts with FALLBACK_TIERS, swaps in the live definitions once fetched. */
 export function useFwiTiers(apiBaseUrl: string): FwiTier[] {
   const [tiers, setTiers] = useState<FwiTier[]>(FALLBACK_TIERS);
   useEffect(() => {
@@ -133,9 +108,6 @@ export function bucketByTier<T>(
   return buckets;
 }
 
-/** Probability-scale bounds (the normal case since 2026-09-28) format as a
- * percentage; anything >= 1 is treated as a plain-number scale (e.g. a
- * possible future reversion to FWI's own 0-30ish range) and left as-is. */
 export function formatTierRange(tier: FwiTier): string {
   const referenceValue = tier.max === Infinity ? tier.min : tier.max;
   const isProbabilityScale = referenceValue < 1;

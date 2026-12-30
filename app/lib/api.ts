@@ -6,17 +6,8 @@ export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost
 
 const CACHE_KEY = 'fireRiskDataCache';
 const CACHE_TIMESTAMP_KEY = 'fireRiskDataCacheTimestamp';
-// The live payload runs ~8MB for 7,537 cells; the cached subset below drops
-// the weather_features detail and keeps only what a fast first paint needs,
-// so this ceiling is well above what that subset actually reaches. It's a
-// circuit breaker, not a tuned limit.
 const CACHE_SIZE_LIMIT = 6 * 1024 * 1024;
 
-// Shape of GET /api/predict/fire-risk. ml_danger_class / ml_risk_probability
-// are the ML model's own fields, kept on the wire for comparison/audit but
-// not read here. serving_risk_probability is the one that matters: it's
-// whichever system is primary right now (ML since 2026-09-28, with FWI as
-// the backend's own fail-safe fallback) — see docs/PREREGISTRATION.md.
 export interface FWIPredictionResponse {
   success: boolean;
   data: Array<{
@@ -173,10 +164,6 @@ export class FireRiskAPI {
         }
 
         const wf = item.weather_features;
-        // Null only in the backend's rare ML-unavailable fail-safe path
-        // (see fire_risk.py) -- 0 lands in the lowest tier, a safe default
-        // rather than an alarming one for a failure mode that isn't
-        // supposed to happen in normal operation.
         const riskProbability = typeof item.serving_risk_probability === 'number' ? item.serving_risk_probability : 0;
 
         transformedData.push({
@@ -362,10 +349,6 @@ export function useFireRiskData() {
         throw new Error('No valid Fire Weather Index data received from API');
       }
 
-      // Cache a compressed subset for the next visit's instant first paint.
-      // Includes fireWeatherIndices (needed by the cell readout) but omits
-      // the bulkier weatherFeatures detail to keep this well under the size
-      // ceiling; that detail simply arrives with the live refetch.
       if (typeof window !== 'undefined') {
         try {
           const compressedData = validatedData.map((item) => ({
@@ -411,11 +394,6 @@ export function useFireRiskData() {
       logger.info(`Loaded ${validatedData.length} Fire Weather Index predictions`);
     } catch (err) {
       logger.error('Failed to fetch Fire Weather Index predictions:', err);
-      // Deliberately do not fall back to synthetic/mock data here: a public
-      // safety instrument must say "can't reach the live system" rather than
-      // silently render invented numbers as if they were current. Whatever
-      // was already on screen (cached or live) stays displayed alongside the
-      // error state; only a caller with nothing at all shows the empty state.
       setError(err instanceof ApiError ? err.message : 'Failed to load Fire Weather Index predictions');
     } finally {
       setLoading(false);

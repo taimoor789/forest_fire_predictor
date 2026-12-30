@@ -1,18 +1,6 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
-/*
- * Atlas of Canada thematic-plate world. Light only, deliberately committed —
- * see .impeccable/surfaces/app-components-fireriskdashboard-tsx.md for the
- * direction contract this file implements.
- *
- * Color discipline: the six official danger-tier colors are the only colors
- * that ever classify data (the map field, tier swatches). One additional
- * signature accent — a deep survey-ink blue, distinct from every tier hue —
- * carries the UI's own brand and interactivity (buttons, links, active
- * states); it never appears on the map field or stands in for a tier.
- * Everything else (paper, ink, hairlines) stays achromatic.
- */
 :root {
   --paper: #eeefe8;       /* base map tint */
   --paper-raised: #fafaf6; /* marginalia block surface, a shade lighter than the map */
@@ -62,8 +50,6 @@ body {
   background: var(--paper) !important;
 }
 
-/* The base map's tiles are muted toward the plate's paper tone rather than
-   shown at their native OSM-derivative saturation. */
 .leaflet-tile-pane {
   filter: grayscale(0.55) contrast(0.94) brightness(1.05);
 }
@@ -89,14 +75,10 @@ body {
   color: var(--ink-muted) !important;
 }
 
-/* Numerals in tabular readouts (FWI values, coordinates, indices) always
-   line up on fixed-width digits, whatever family is set around them. */
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* Browser surfaces: theme what we did not draw, so the page reads as built
-   rather than assembled (selection, scrollbars, focus). */
 ::selection {
   background: var(--accent);
   color: var(--accent-on);
@@ -127,9 +109,6 @@ body {
   outline-offset: 2px;
 }
 
-/* Scroll-driven reveal: sections fade/rise into place as they enter the
-   viewport (app/lib/hooks/useInView.ts toggles data-in-view). Reduced motion
-   collapses this to an instant, already-settled state. */
 [data-reveal] {
   opacity: 0;
   transform: translateY(28px);
@@ -147,8 +126,6 @@ body {
   }
 }
 
-/* Hero scroll cue: a slow, smooth drift on ease-in-out — deliberately not a
-   springy bounce/overshoot, which reads dated and tacky. */
 .scroll-cue {
   animation: scroll-cue-drift 2.2s ease-in-out infinite;
 }
@@ -162,15 +139,10 @@ body {
   50% { transform: translateY(7px); }
 }
 
-/* Animated count-up numerals (stat tiles). Plain text swap under reduced
-   motion — handled in JS, not here. */
 .count-up {
   font-variant-numeric: tabular-nums;
 }
 
-/* User-location marker: achromatic by design (see direction contract —
-   color belongs to the thematic field alone), a plain ink dot with a
-   pulsing ring standing in for "you are here." */
 .user-location-marker {
   position: relative;
   display: block;
@@ -200,8 +172,6 @@ body {
   100% { transform: scale(1.8); opacity: 0; }
 }
 
-/* Leaflet popups, restyled to the plate world: flat paper, hairline border,
-   no shadow, no rounded corners. */
 .leaflet-popup-content-wrapper {
   background: var(--paper-raised);
   color: var(--ink);
